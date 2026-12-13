@@ -80,9 +80,30 @@ export interface AttentionItem {
   created_ist: string;
 }
 
+export interface RuntimeInfo {
+  mode: "vercel_serverless" | "local_auto_loop";
+  poll_interval_seconds: number;
+  database: "postgresql" | "sqlite";
+  commit_sha: string;
+  last_tick_ist: string | null;
+  last_tick_source: string | null;
+  last_tick_summary: string | null;
+}
+
+export interface OnboardingMetrics {
+  form_completion_pct: number;
+  install_completion_pct: number;
+  onboarded_pct: number;
+  escalation_pct: number;
+  delivery_success_pct: number;
+  fallback_pct: number;
+}
+
 export interface Overview {
   simulated_now_utc: string;
   simulated_now_ist: string;
+  real_now_ist: string;
+  is_clock_simulated: boolean;
   in_quiet_hours: boolean;
   quiet_hours_window: string;
   clock_offset_seconds: number;
@@ -93,6 +114,8 @@ export interface Overview {
   open_attention_count: number;
   total_notifications: number;
   failed_or_fallback_count: number;
+  runtime: RuntimeInfo;
+  metrics: OnboardingMetrics;
 }
 
 export interface SystemConfig {

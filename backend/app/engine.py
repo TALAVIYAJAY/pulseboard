@@ -39,6 +39,7 @@ from .models import (
     NotificationOutbox,
     NotificationStatus,
     OnboardingStage,
+    QuestionNode,
     Student,
     SystemConfig,
     TriggerSource,
@@ -596,7 +597,12 @@ def _escalate_student(session: Session, student: Student, cfg: SystemConfig, now
     )
 
 
-def process_due_jobs(session: Session, now: datetime | None = None, base_url: str = "") -> dict[str, Any]:
+def process_due_jobs(
+    session: Session,
+    now: datetime | None = None,
+    base_url: str = "",
+    source: str = "manual",
+) -> dict[str, Any]:
     """
     Stateless, idempotent, restart-safe scheduler tick.
 
@@ -766,14 +772,26 @@ def process_due_jobs(session: Session, now: datetime | None = None, base_url: st
         session.add(student)
         reminders_sent += 1
 
+    summary = (
+        f"Checked {len(due_students)} due · Sent {reminders_sent} · "
+        f"Deferred {shifted_for_quiet_hours} · Escalated {escalated}"
+    )
+    cfg.last_tick_at = tick_now
+    cfg.last_tick_source = source
+    cfg.last_tick_summary = summary
+    cfg.updated_at = tick_now
+    session.add(cfg)
+
     session.commit()
     return {
         "tick_time_utc": tick_now.isoformat(),
         "tick_time_ist": format_ist(tick_now),
+        "source": source,
         "processed_due": len(due_students),
         "reminders_sent": reminders_sent,
         "deferred_quiet_hours": shifted_for_quiet_hours,
         "escalated": escalated,
+        "summary": summary,
     }
 
 
@@ -801,6 +819,157 @@ def manual_resend_step(session: Session, student: Student, base_url: str = "") -
     )
     session.commit()
     return {"resent": True, "step": step}
+
+
+def trigger_stage6_nudge(
+    session: Session,
+    student: Student,
+    nudge_type: str,
+) -> dict[str, Any]:
+    """
+    Working Stage 6 example: Ongoing engagement nudges for onboarded students.
+    Respects IST quiet hours — if triggered during quiet hours, logs deferral
+    instead of spamming at night.
+    """
+    cfg = get_or_create_config(session)
+    now = get_simulated_now(cfg.clock_offset_seconds)
+    suffix = f"{nudge_type}_{int(now.timestamp())}"
+
+    if not is_within_active_window(now, cfg.quiet_hours_start_hour, cfg.quiet_hours_end_hour):
+        release_at, _ = apply_quiet_hours(now, cfg.quiet_hours_start_hour, cfg.quiet_hours_end_hour)
+        session.add(
+            EventLog(
+                student_id=student.id,
+                event_type="STAGE6_QUIET_HOURS_HELD",
+                message=(
+                    f"Stage 6 nudge '{nudge_type}' held due to quiet hours ({format_ist(now)}). "
+                    f"Would send at {format_ist(release_at)}."
+                ),
+                created_at=now,
+            )
+        )
+        session.commit()
+        return {
+            "sent": False,
+            "deferred": True,
+            "deferred_until_ist": format_ist(release_at),
+            "message": f"Quiet hours active — nudge held until {format_ist(release_at)}.",
+        }
+
+    if nudge_type == "missed_study_log":
+        stu_body = (
+            f"Hey {student.student_name}! Friendly check-in — your daily study log for today "
+            f"isn't in yet. Drop a quick 2-minute update in the app!"
+        )
+        par_body = (
+            f"Hi {student.parent_name}, {student.student_name} hasn't submitted today's study log yet. "
+            f"A quick gentle nudge from you helps keep the streak alive!"
+        )
+        if student.student_phone:
+            dispatch_with_fallback(
+                session=session,
+                student=student,
+                config=cfg,
+                step="stage6_study_log_student",
+                recipient_role="student",
+                body=stu_body,
+                now=now,
+                phone=student.student_phone,
+                dedupe_key=f"{student.id}:stage6:{suffix}:student",
+                preferred_channels=[NotificationChannel.WHATSAPP.value, NotificationChannel.SMS.value],
+            )
+        dispatch_with_fallback(
+            session=session,
+            student=student,
+            config=cfg,
+            step="stage6_study_log_parent",
+            recipient_role="parent",
+            body=par_body,
+            now=now,
+            phone=student.parent_phone,
+            email=student.parent_email,
+            subject=f"Daily study log nudge for {student.student_name}",
+            dedupe_key=f"{student.id}:stage6:{suffix}:parent",
+        )
+        msg = "Sent missed study log nudge to student & parent."
+    elif nudge_type == "missed_mentor_session":
+        summary = (
+            f"Missed 1:1 mentor session alert for {student.student_name}. "
+            f"Please reschedule via the app or reply to {student.cro_name}."
+        )
+        if student.student_phone:
+            dispatch_with_fallback(
+                session=session,
+                student=student,
+                config=cfg,
+                step="stage6_mentor_missed_student",
+                recipient_role="student",
+                body=summary,
+                now=now,
+                phone=student.student_phone,
+                dedupe_key=f"{student.id}:stage6:{suffix}:student",
+                preferred_channels=[NotificationChannel.WHATSAPP.value, NotificationChannel.SMS.value],
+            )
+        dispatch_with_fallback(
+            session=session,
+            student=student,
+            config=cfg,
+            step="stage6_mentor_missed_parent",
+            recipient_role="parent",
+            body=summary,
+            now=now,
+            phone=student.parent_phone,
+            email=student.parent_email,
+            subject=f"Missed mentor session: {student.student_name}",
+            dedupe_key=f"{student.id}:stage6:{suffix}:parent",
+        )
+        dispatch_with_fallback(
+            session=session,
+            student=student,
+            config=cfg,
+            step="stage6_mentor_missed_cro",
+            recipient_role="cro",
+            body=f"CRO Alert: {student.student_name} missed a scheduled mentor session. Follow up with {student.parent_name}.",
+            now=now,
+            email=student.cro_contact,
+            subject=f"CRO Alert — Missed mentor session ({student.student_name})",
+            dedupe_key=f"{student.id}:stage6:{suffix}:cro",
+            preferred_channels=[NotificationChannel.INTERNAL_CRO.value],
+        )
+        msg = "Sent missed mentor session alert to student, parent & CRO."
+    else:
+        raise ValueError(f"Unsupported nudge type: {nudge_type}")
+
+    session.add(
+        EventLog(
+            student_id=student.id,
+            event_type="STAGE6_NUDGE_SENT",
+            message=msg,
+            meta={"nudge_type": nudge_type},
+            created_at=now,
+        )
+    )
+    session.commit()
+    return {"sent": True, "deferred": False, "nudge_type": nudge_type, "message": msg}
+
+
+def reset_demo_data(session: Session) -> dict[str, Any]:
+    """Reset students, outbox, logs, attention items, clock offset, and re-seed 2 clean demo students."""
+    for model in (NotificationOutbox, AttentionItem, EventLog, IdempotencyRecord, Student, QuestionNode):
+        for row in session.exec(select(model)).all():
+            session.delete(row)
+    cfg = get_or_create_config(session)
+    cfg.clock_offset_seconds = 0.0
+    cfg.simulate_whatsapp_fail = False
+    cfg.simulate_sms_fail = False
+    cfg.simulate_email_bounce = False
+    cfg.last_tick_at = None
+    cfg.last_tick_source = None
+    cfg.last_tick_summary = None
+    session.add(cfg)
+    session.commit()
+    seed_initial_data(session)
+    return {"reset": True, "message": "Demo data reset cleanly with 2 fresh students."}
 
 
 def seed_initial_data(session: Session) -> None:

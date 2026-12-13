@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import os
 from datetime import datetime, timedelta
 from typing import Any, Optional
 
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from .adaptive import get_next_question
-from .clock import format_ist, get_simulated_now, is_within_active_window, ist_to_naive_utc, to_ist
+from .clock import format_ist, get_simulated_now, is_within_active_window, ist_to_naive_utc, real_utcnow, to_ist
 from .config import settings
 from .db import get_session
 from .engine import (
@@ -17,9 +18,11 @@ from .engine import (
     manual_resend_step,
     process_due_jobs,
     record_first_login,
+    reset_demo_data,
     start_onboarding,
     submit_onboarding_answer,
     submit_parent_form,
+    trigger_stage6_nudge,
 )
 from .models import (
     AttentionItem,
@@ -160,6 +163,10 @@ class ClockAdvancePayload(BaseModel):
     minutes: float = 0.0
     set_ist_hour: Optional[int] = Field(default=None, ge=0, le=23)
     set_ist_minute: int = Field(default=0, ge=0, le=59)
+
+
+class Stage6NudgePayload(BaseModel):
+    nudge_type: str = Field(..., pattern="^(missed_study_log|missed_mentor_session)$")
 
 
 # ---------------------------------------------------------------------------
@@ -368,21 +375,51 @@ def admin_overview(session: Session = Depends(get_session)):
     for stu in students:
         by_stage[stu.stage] = by_stage.get(stu.stage, 0) + 1
 
+    total = len(students)
+    forms_done = sum(1 for s in students if s.parent_form_submitted_at is not None)
+    logged_in = sum(1 for s in students if s.first_login_at is not None)
+    escalated_count = by_stage.get(OnboardingStage.ESCALATED.value, 0)
+    onboarded_count = by_stage.get(OnboardingStage.ONBOARDED.value, 0)
+    total_ntf = len(outbox)
+    delivered_ok = sum(1 for n in outbox if n.status in ("SENT", "RETRIED_SENT", "FALLBACK_SENT"))
+    fallback_count = sum(1 for n in outbox if n.status == "FALLBACK_SENT")
+    failed_or_fallback = sum(1 for n in outbox if n.status in ("FAILED", "FALLBACK_SENT"))
+
+    commit_sha = (os.getenv("VERCEL_GIT_COMMIT_SHA") or "local")[:7]
+    real_now = real_utcnow()
+
     return {
         "simulated_now_utc": now.isoformat(),
         "simulated_now_ist": format_ist(now),
+        "real_now_ist": format_ist(real_now),
+        "is_clock_simulated": abs(cfg.clock_offset_seconds) >= 60,
         "in_quiet_hours": not is_within_active_window(now, cfg.quiet_hours_start_hour, cfg.quiet_hours_end_hour),
         "quiet_hours_window": f"{cfg.quiet_hours_start_hour:02d}:00 - {cfg.quiet_hours_end_hour:02d}:00 IST",
         "clock_offset_seconds": cfg.clock_offset_seconds,
         "gemini_enabled": bool((settings.GEMINI_API_KEY or "").strip()),
-        "total_students": len(students),
+        "total_students": total,
         "by_stage": by_stage,
         "paused_count": sum(1 for s in students if s.is_paused),
         "open_attention_count": len(open_attention),
-        "total_notifications": len(outbox),
-        "failed_or_fallback_count": sum(
-            1 for n in outbox if n.status in ("FAILED", "FALLBACK_SENT")
-        ),
+        "total_notifications": total_ntf,
+        "failed_or_fallback_count": failed_or_fallback,
+        "runtime": {
+            "mode": "vercel_serverless" if settings.ENVIRONMENT == "production" else "local_auto_loop",
+            "poll_interval_seconds": settings.SCHEDULER_POLL_INTERVAL_SECONDS,
+            "database": "sqlite" if settings.is_sqlite else "postgresql",
+            "commit_sha": commit_sha,
+            "last_tick_ist": format_ist(cfg.last_tick_at),
+            "last_tick_source": cfg.last_tick_source,
+            "last_tick_summary": cfg.last_tick_summary,
+        },
+        "metrics": {
+            "form_completion_pct": round((forms_done / total) * 100) if total else 0,
+            "install_completion_pct": round((logged_in / forms_done) * 100) if forms_done else 0,
+            "onboarded_pct": round((onboarded_count / total) * 100) if total else 0,
+            "escalation_pct": round((escalated_count / total) * 100) if total else 0,
+            "delivery_success_pct": round((delivered_ok / total_ntf) * 100) if total_ntf else 100,
+            "fallback_pct": round((fallback_count / total_ntf) * 100) if total_ntf else 0,
+        },
     }
 
 
@@ -486,6 +523,28 @@ def resend_student_step(
     if not student:
         raise HTTPException(status_code=404, detail="Student not found.")
     return manual_resend_step(session, student, base_url=_base_url(request))
+
+
+@router.post("/admin/students/{student_id}/nudge")
+def send_stage6_nudge(
+    student_id: str,
+    payload: Stage6NudgePayload,
+    session: Session = Depends(get_session),
+):
+    student = session.exec(select(Student).where(Student.id == student_id)).first()
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found.")
+    return trigger_stage6_nudge(session, student, payload.nudge_type)
+
+
+@router.post("/admin/tick")
+def manual_scheduler_tick(request: Request, session: Session = Depends(get_session)):
+    return process_due_jobs(session, base_url=_base_url(request), source="manual")
+
+
+@router.post("/admin/demo/reset")
+def reset_demo(session: Session = Depends(get_session)):
+    return reset_demo_data(session)
 
 
 @router.get("/admin/outbox")
@@ -635,7 +694,7 @@ def advance_clock(
     session.refresh(cfg)
 
     new_now = get_simulated_now(cfg.clock_offset_seconds)
-    tick_result = process_due_jobs(session, now=new_now, base_url=_base_url(request))
+    tick_result = process_due_jobs(session, now=new_now, base_url=_base_url(request), source="fast_forward")
     return {
         "simulated_now_utc": new_now.isoformat(),
         "simulated_now_ist": format_ist(new_now),
@@ -670,4 +729,4 @@ def cron_tick(
         provided = x_cron_secret or bearer
         if not hmac.compare_digest(provided, settings.CRON_SECRET):
             raise HTTPException(status_code=401, detail="Unauthorized cron trigger.")
-    return process_due_jobs(session, base_url=_base_url(request))
+    return process_due_jobs(session, base_url=_base_url(request), source="cron")

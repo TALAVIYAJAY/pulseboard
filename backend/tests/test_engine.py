@@ -7,9 +7,11 @@ from app.engine import (
     get_or_create_config,
     process_due_jobs,
     record_first_login,
+    reset_demo_data,
     start_onboarding,
     submit_onboarding_answer,
     submit_parent_form,
+    trigger_stage6_nudge,
 )
 from app.models import (
     AttentionItem,
@@ -256,3 +258,66 @@ def test_stage4_and_stage5_adaptive_no_contradictions(session: Session):
     assert result["stage"] == OnboardingStage.ONBOARDED.value
     assert "exam_target" not in result["answers"]
     assert result["ai_welcome_summary"]
+
+
+# ---------------------------------------------------------------------------
+# 6. Heartbeat, Stage 6 Nudges & Reset Demo Data
+# ---------------------------------------------------------------------------
+def test_scheduler_persists_heartbeat(session: Session):
+    t = ist_to_naive_utc(datetime(2026, 12, 20, 11, 0, 0))
+    res = process_due_jobs(session, now=t, source="cron")
+    cfg = get_or_create_config(session)
+    assert cfg.last_tick_source == "cron"
+    assert cfg.last_tick_at == t
+    assert res["source"] == "cron"
+    assert cfg.last_tick_summary is not None
+
+
+def test_stage6_nudge_respects_quiet_hours_and_sends(session: Session):
+    student, _ = start_onboarding(
+        session=session,
+        idempotency_key="trial:stage6",
+        trigger_source=TriggerSource.ADMIN_TRIAL,
+        student_name="Tara Singh",
+        parent_name="Amit Singh",
+        parent_phone="+919844455566",
+        parent_email="amit@example.com",
+        student_phone="+919844400011",
+    )
+    cfg = get_or_create_config(session)
+    # Move simulated clock to 11 PM IST -> must HOLD nudge
+    now_real = datetime.utcnow()
+    target_11pm = ist_to_naive_utc(datetime(2026, 12, 20, 23, 0, 0))
+    cfg.clock_offset_seconds = (target_11pm - now_real).total_seconds()
+    session.add(cfg)
+    session.commit()
+
+    held = trigger_stage6_nudge(session, student, "missed_study_log")
+    assert held["sent"] is False
+    assert held["deferred"] is True
+
+    # Move simulated clock to 11 AM IST -> must SEND to student, parent & CRO
+    target_11am = ist_to_naive_utc(datetime(2026, 12, 21, 11, 0, 0))
+    cfg.clock_offset_seconds = (target_11am - now_real).total_seconds()
+    session.add(cfg)
+    session.commit()
+
+    sent = trigger_stage6_nudge(session, student, "missed_mentor_session")
+    assert sent["sent"] is True
+    assert sent["deferred"] is False
+
+
+def test_reset_demo_data_restores_clean_state(session: Session):
+    start_onboarding(
+        session=session,
+        idempotency_key="trial:extra_1",
+        trigger_source=TriggerSource.ADMIN_TRIAL,
+        student_name="Extra Kid",
+        parent_name="Extra Parent",
+        parent_phone="+919855566677",
+        parent_email="extra@example.com",
+    )
+    res = reset_demo_data(session)
+    assert res["reset"] is True
+    students = session.exec(select(Student)).all()
+    assert len(students) == 2

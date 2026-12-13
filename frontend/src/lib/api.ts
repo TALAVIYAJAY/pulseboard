@@ -26,6 +26,10 @@ export const api = {
   resumeStudent: async (id: string): Promise<Student> =>
     (await client.post(`/admin/students/${id}/resume`)).data,
   resendStudent: async (id: string) => (await client.post(`/admin/students/${id}/resend`)).data,
+  sendStage6Nudge: async (id: string, nudge_type: "missed_study_log" | "missed_mentor_session") =>
+    (await client.post(`/admin/students/${id}/nudge`, { nudge_type })).data,
+  runSchedulerNow: async () => (await client.post("/admin/tick")).data,
+  resetDemoData: async () => (await client.post("/admin/demo/reset")).data,
 
   triggerRazorpayWebhook: async (payload: {
     event_id: string;

@@ -102,6 +102,10 @@ class SystemConfig(SQLModel, table=True):
     simulate_email_bounce: bool = Field(default=False)
     # Simulated clock offset in seconds (allows instant fast-forward without changing OS clock)
     clock_offset_seconds: float = Field(default=0.0)
+    # Persisted scheduler heartbeat (survives cold starts & Vercel redeploys)
+    last_tick_at: Optional[datetime] = Field(default=None)
+    last_tick_source: Optional[str] = Field(default=None)
+    last_tick_summary: Optional[str] = Field(default=None, sa_column=Column(Text))
     updated_at: datetime = Field(default_factory=utcnow)
 
 

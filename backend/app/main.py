@@ -34,7 +34,7 @@ async def _background_scheduler_loop() -> None:
     while True:
         try:
             with Session(engine) as session:
-                process_due_jobs(session)
+                process_due_jobs(session, source="local_loop")
         except Exception as exc:
             logger.warning(f"Scheduler tick error: {exc}")
         await asyncio.sleep(settings.SCHEDULER_POLL_INTERVAL_SECONDS)
