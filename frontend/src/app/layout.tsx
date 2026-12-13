@@ -2,18 +2,14 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Pulseboard — Onboarding & Engagement Engine",
-  description: "Zero-touch student onboarding and engagement control plane",
+  title: "Pulseboard — Zero-Touch Student Onboarding Engine",
+  description: "Automated onboarding pipeline, quiet-hours scheduler, adaptive questions, and ops console.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="bg-slate-950 text-slate-100 antialiased">{children}</body>
+      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased">{children}</body>
     </html>
   );
 }
