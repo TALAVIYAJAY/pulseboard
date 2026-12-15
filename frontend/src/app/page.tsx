@@ -1215,16 +1215,14 @@ export default function HomePage() {
           </div>
 
           {!busy && demoStudentId && (
-            <div className="mt-3 flex gap-2 border-t border-slate-800 pt-3">
-              <button
-                onClick={() => openDetail(demoStudentId, true)}
-                className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-              >
-                Inspect History
-              </button>
+            <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+              <p className="text-[11px] text-slate-400">
+                Click <strong className="text-slate-200">{demoStudentName}</strong> in the{" "}
+                <strong className="text-slate-200">Students</strong> tab to view full timeline &amp; messages.
+              </p>
               <button
                 onClick={() => setDemoPanelOpen(false)}
-                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                className="w-full rounded-lg border border-slate-700 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
               >
                 Close
               </button>
