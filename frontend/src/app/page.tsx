@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FastForward,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -59,6 +60,7 @@ export default function HomePage() {
   const [questions, setQuestions] = useState<QuestionNode[]>([]);
   const [selected, setSelected] = useState<StudentDetail | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
+  const [editingSettings, setEditingSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -283,6 +285,12 @@ export default function HomePage() {
                     {overview.in_quiet_hours ? "Quiet Hours (Hold until 8 AM)" : "Sending ON"}
                   </span>
                 )}
+                {overview?.runtime?.last_tick_ist && (
+                  <span className="ml-2 text-slate-500">
+                    · Cron: <span className="text-slate-300">{overview.runtime.last_tick_ist}</span> (
+                    {overview.runtime.last_tick_source})
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -491,6 +499,29 @@ export default function HomePage() {
                 <tbody className="divide-y divide-slate-800/70">
                   {students.map((stu) => {
                     const st = STAGE_LABEL[stu.stage] || { text: stu.stage, cls: "bg-slate-800 text-slate-300" };
+                    const step1Done = Boolean(stu.parent_form_submitted_at);
+                    const step2Done = Boolean(stu.first_login_at);
+                    const step3Done = stu.stage === "ONBOARDED";
+                    const ansCount = stu.answered_count ?? 0;
+                    const totCount = stu.total_eligible ?? 0;
+
+                    let nextHref = `/onboard/${stu.parent_form_token}`;
+                    let nextLabel = "1. Complete Parent Form →";
+                    let nextBtnCls = "border-sky-600/60 bg-sky-950/50 text-sky-200 hover:bg-sky-900/50";
+                    if (step1Done && !step2Done) {
+                      nextHref = `/student-app/${stu.student_app_token}`;
+                      nextLabel = "2. Install & First Login →";
+                      nextBtnCls = "border-indigo-600/60 bg-indigo-950/50 text-indigo-200 hover:bg-indigo-900/50";
+                    } else if (step2Done && !step3Done) {
+                      nextHref = `/student-app/${stu.student_app_token}`;
+                      nextLabel = `3. Resume Questions (${ansCount}/${totCount}) →`;
+                      nextBtnCls = "border-purple-600/60 bg-purple-950/50 text-purple-200 hover:bg-purple-900/50";
+                    } else if (step3Done) {
+                      nextHref = `/student-app/${stu.student_app_token}`;
+                      nextLabel = "✓ View Summary";
+                      nextBtnCls = "border-emerald-700/60 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/40";
+                    }
+
                     return (
                       <tr
                         key={stu.id}
@@ -503,6 +534,32 @@ export default function HomePage() {
                           <div className="font-semibold text-white">{stu.student_name}</div>
                           <div className="text-[11px] text-slate-400">
                             {stu.parent_name} · {stu.parent_phone}
+                          </div>
+                          {/* Strict 4-step progress strip */}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span className={step1Done ? "text-emerald-400" : "font-semibold text-sky-300"}>
+                              {step1Done ? "✓" : "●"} 1. Form
+                            </span>
+                            <span className="text-slate-600">→</span>
+                            <span
+                              className={
+                                step2Done ? "text-emerald-400" : step1Done ? "font-semibold text-indigo-300" : "text-slate-500"
+                              }
+                            >
+                              {step2Done ? "✓" : step1Done ? "●" : "○"} 2. Login
+                            </span>
+                            <span className="text-slate-600">→</span>
+                            <span
+                              className={
+                                step3Done ? "text-emerald-400" : step2Done ? "font-semibold text-purple-300" : "text-slate-500"
+                              }
+                            >
+                              {step3Done ? "✓" : step2Done ? "●" : "○"} 3. Qs ({ansCount}/{totCount})
+                            </span>
+                            <span className="text-slate-600">→</span>
+                            <span className={step3Done ? "font-semibold text-emerald-400" : "text-slate-500"}>
+                              {step3Done ? "✓" : "○"} 4. Done
+                            </span>
                           </div>
                         </td>
                         <td className="px-4 py-3">
@@ -531,16 +588,10 @@ export default function HomePage() {
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Link
-                              href={`/onboard/${stu.parent_form_token}`}
-                              className="inline-flex items-center gap-1 rounded border border-sky-700/60 bg-sky-950/40 px-2.5 py-1 text-[11px] text-sky-300 hover:bg-sky-900/40"
+                              href={nextHref}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${nextBtnCls}`}
                             >
-                              Parent Form <ExternalLink className="h-2.5 w-2.5" />
-                            </Link>
-                            <Link
-                              href={`/student-app/${stu.student_app_token}`}
-                              className="inline-flex items-center gap-1 rounded border border-indigo-700/60 bg-indigo-950/40 px-2.5 py-1 text-[11px] text-indigo-300 hover:bg-indigo-900/40"
-                            >
-                              Student App <ExternalLink className="h-2.5 w-2.5" />
+                              {nextLabel} <ExternalLink className="h-2.5 w-2.5" />
                             </Link>
                             <button
                               title={stu.is_paused ? "Resume" : "Pause"}
@@ -708,174 +759,220 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* TAB 3: SETTINGS */}
+        {/* TAB 3: SETTINGS (Read-only by default with Edit toggle) */}
         {tab === "settings" && config && (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-              <h2 className="text-sm font-bold text-white">Timing, Quiet Hours & Failure Test</h2>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <label className="space-y-1">
-                  <span className="text-slate-400">Reminder Interval (hrs)</span>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={config.reminder_interval_hours}
-                    onChange={(e) => setConfig({ ...config, reminder_interval_hours: Number(e.target.value) })}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-slate-400">Max Reminders</span>
-                  <input
-                    type="number"
-                    value={config.max_reminders}
-                    onChange={(e) => setConfig({ ...config, max_reminders: Number(e.target.value) })}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-slate-400">Window Start (IST hr)</span>
-                  <input
-                    type="number"
-                    value={config.quiet_hours_start_hour}
-                    onChange={(e) => setConfig({ ...config, quiet_hours_start_hour: Number(e.target.value) })}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-slate-400">Window End (IST hr)</span>
-                  <input
-                    type="number"
-                    value={config.quiet_hours_end_hour}
-                    onChange={(e) => setConfig({ ...config, quiet_hours_end_hour: Number(e.target.value) })}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
-                  />
-                </label>
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-amber-200">
-                <input
-                  type="checkbox"
-                  checked={config.simulate_whatsapp_fail}
-                  onChange={(e) => setConfig({ ...config, simulate_whatsapp_fail: e.target.checked })}
-                  className="h-4 w-4 accent-amber-500"
-                />
-                Simulate WhatsApp Failure (auto-falls back to SMS)
-              </label>
-
-              <div className="flex gap-2">
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    saveConfig({
-                      reminder_interval_hours: config.reminder_interval_hours,
-                      max_reminders: config.max_reminders,
-                      quiet_hours_start_hour: config.quiet_hours_start_hour,
-                      quiet_hours_end_hour: config.quiet_hours_end_hour,
-                      simulate_whatsapp_fail: config.simulate_whatsapp_fail,
-                    })
-                  }
-                  className="flex-1 rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-                >
-                  Save Settings
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={async () => {
-                    if (!window.confirm("Reset demo back to 2 fresh students?")) return;
-                    setBusy(true);
-                    try {
-                      const r = await api.resetDemoData();
-                      setSelected(null);
-                      notify(r.message);
-                      await refresh();
-                    } catch (err) {
-                      notify(getErrorMessage(err));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="rounded-lg border border-red-700/60 bg-red-950/30 px-3 py-2 text-xs font-medium text-red-300"
-                >
-                  Reset Demo
-                </button>
-              </div>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-slate-400">
+                {editingSettings
+                  ? "Editing live configuration (saves directly to database)."
+                  : "Read-only summary. Click Edit to adjust rules or Stage 5 questions."}
+              </p>
+              <button
+                onClick={() => setEditingSettings(!editingSettings)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                <Pencil className="h-3 w-3" />
+                {editingSettings ? "Done Editing" : "Edit Settings"}
+              </button>
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-              <h2 className="text-sm font-bold text-white">Stage 5 Adaptive Questions</h2>
-              <div className="max-h-60 space-y-2 overflow-y-auto pr-1 text-xs">
-                {questions.map((q) => (
-                  <div key={q.id || q.key} className="flex items-start justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
-                    <div>
-                      <span className="font-mono text-[10px] text-indigo-300">{q.key}</span>
-                      <p className="text-white">{q.prompt}</p>
-                      {q.condition && (
-                        <span className="text-[10px] text-amber-300">
-                          IF {q.condition.question_key} == &quot;{q.condition.equals}&quot;
-                        </span>
-                      )}
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+                <h2 className="text-sm font-bold text-white">Timing, Quiet Hours & Failure Test</h2>
+                {!editingSettings ? (
+                  <dl className="space-y-2.5 text-xs">
+                    <div className="flex justify-between border-b border-slate-800/70 pb-2">
+                      <dt className="text-slate-400">Reminder Interval</dt>
+                      <dd className="font-semibold text-white">Every {config.reminder_interval_hours} hours</dd>
                     </div>
-                    {q.id && (
+                    <div className="flex justify-between border-b border-slate-800/70 pb-2">
+                      <dt className="text-slate-400">Active Sending Window</dt>
+                      <dd className="font-semibold text-white">
+                        {config.quiet_hours_start_hour}:00 – {config.quiet_hours_end_hour}:00 IST
+                      </dd>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-800/70 pb-2">
+                      <dt className="text-slate-400">Max Reminders Before Escalate</dt>
+                      <dd className="font-semibold text-white">{config.max_reminders}</dd>
+                    </div>
+                    <div className="flex justify-between pb-1">
+                      <dt className="text-slate-400">WhatsApp Failure Simulation</dt>
+                      <dd className={config.simulate_whatsapp_fail ? "font-semibold text-amber-300" : "text-slate-300"}>
+                        {config.simulate_whatsapp_fail ? "ON (falling back to SMS)" : "OFF"}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <label className="space-y-1">
+                        <span className="text-slate-400">Reminder Interval (hrs)</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={config.reminder_interval_hours}
+                          onChange={(e) => setConfig({ ...config, reminder_interval_hours: Number(e.target.value) })}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-slate-400">Max Reminders</span>
+                        <input
+                          type="number"
+                          value={config.max_reminders}
+                          onChange={(e) => setConfig({ ...config, max_reminders: Number(e.target.value) })}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-slate-400">Window Start (IST hr)</span>
+                        <input
+                          type="number"
+                          value={config.quiet_hours_start_hour}
+                          onChange={(e) => setConfig({ ...config, quiet_hours_start_hour: Number(e.target.value) })}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-slate-400">Window End (IST hr)</span>
+                        <input
+                          type="number"
+                          value={config.quiet_hours_end_hour}
+                          onChange={(e) => setConfig({ ...config, quiet_hours_end_hour: Number(e.target.value) })}
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs text-amber-200">
+                      <input
+                        type="checkbox"
+                        checked={config.simulate_whatsapp_fail}
+                        onChange={(e) => setConfig({ ...config, simulate_whatsapp_fail: e.target.checked })}
+                        className="h-4 w-4 accent-amber-500"
+                      />
+                      Simulate WhatsApp Failure (auto-falls back to SMS)
+                    </label>
+
+                    <div className="flex gap-2">
                       <button
+                        disabled={busy}
+                        onClick={() =>
+                          saveConfig({
+                            reminder_interval_hours: config.reminder_interval_hours,
+                            max_reminders: config.max_reminders,
+                            quiet_hours_start_hour: config.quiet_hours_start_hour,
+                            quiet_hours_end_hour: config.quiet_hours_end_hour,
+                            simulate_whatsapp_fail: config.simulate_whatsapp_fail,
+                          })
+                        }
+                        className="flex-1 rounded-lg bg-indigo-600 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                      >
+                        Save Settings
+                      </button>
+                      <button
+                        disabled={busy}
                         onClick={async () => {
+                          if (!window.confirm("Reset demo back to 2 fresh students?")) return;
+                          setBusy(true);
                           try {
-                            await api.deleteQuestion(q.id!);
-                            notify("Deleted question.");
+                            const r = await api.resetDemoData();
+                            setSelected(null);
+                            notify(r.message);
                             await refresh();
                           } catch (err) {
                             notify(getErrorMessage(err));
+                          } finally {
+                            setBusy(false);
                           }
                         }}
-                        className="text-slate-500 hover:text-red-400"
+                        className="rounded-lg border border-red-700/60 bg-red-950/30 px-3 py-2 text-xs font-medium text-red-300"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        Reset Demo
                       </button>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  </>
+                )}
               </div>
-              <form onSubmit={addQuestion} className="space-y-2 border-t border-slate-800 pt-3 text-xs">
-                <input
-                  value={qKey}
-                  onChange={(e) => setQKey(e.target.value)}
-                  placeholder="key (e.g. study_style)"
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white"
-                />
-                <input
-                  value={qPrompt}
-                  onChange={(e) => setQPrompt(e.target.value)}
-                  placeholder="Question prompt"
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    value={qOptions}
-                    onChange={(e) => setQOptions(e.target.value)}
-                    placeholder="Options (comma)"
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
-                  />
-                  <input
-                    value={qCondKey}
-                    onChange={(e) => setQCondKey(e.target.value)}
-                    placeholder="IF key"
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white"
-                  />
-                  <input
-                    value={qCondVal}
-                    onChange={(e) => setQCondVal(e.target.value)}
-                    placeholder="equals"
-                    className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
-                  />
+
+              <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+                <h2 className="text-sm font-bold text-white">Stage 5 Adaptive Questions ({questions.length})</h2>
+                <div className="max-h-60 space-y-2 overflow-y-auto pr-1 text-xs">
+                  {questions.map((q) => (
+                    <div key={q.id || q.key} className="flex items-start justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 p-2.5">
+                      <div>
+                        <span className="font-mono text-[10px] text-indigo-300">{q.key}</span>
+                        <p className="text-white">{q.prompt}</p>
+                        {q.condition && (
+                          <span className="text-[10px] text-amber-300">
+                            IF {q.condition.question_key} == &quot;{q.condition.equals}&quot;
+                          </span>
+                        )}
+                      </div>
+                      {editingSettings && q.id && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              await api.deleteQuestion(q.id!);
+                              notify("Deleted question.");
+                              await refresh();
+                            } catch (err) {
+                              notify(getErrorMessage(err));
+                            }
+                          }}
+                          className="text-slate-500 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
-                <button
-                  disabled={busy}
-                  type="submit"
-                  className="w-full rounded-lg bg-emerald-600 py-1.5 font-semibold text-white hover:bg-emerald-500"
-                >
-                  Add Question
-                </button>
-              </form>
+                {editingSettings && (
+                  <form onSubmit={addQuestion} className="space-y-2 border-t border-slate-800 pt-3 text-xs">
+                    <input
+                      value={qKey}
+                      onChange={(e) => setQKey(e.target.value)}
+                      placeholder="key (e.g. study_style)"
+                      className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white"
+                    />
+                    <input
+                      value={qPrompt}
+                      onChange={(e) => setQPrompt(e.target.value)}
+                      placeholder="Question prompt"
+                      className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        value={qOptions}
+                        onChange={(e) => setQOptions(e.target.value)}
+                        placeholder="Options (comma)"
+                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
+                      />
+                      <input
+                        value={qCondKey}
+                        onChange={(e) => setQCondKey(e.target.value)}
+                        placeholder="IF key"
+                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white"
+                      />
+                      <input
+                        value={qCondVal}
+                        onChange={(e) => setQCondVal(e.target.value)}
+                        placeholder="equals"
+                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <button
+                      disabled={busy}
+                      type="submit"
+                      className="w-full rounded-lg bg-emerald-600 py-1.5 font-semibold text-white hover:bg-emerald-500"
+                    >
+                      Add Question
+                    </button>
+                  </form>
+                )}
+              </div>
             </div>
           </div>
         )}

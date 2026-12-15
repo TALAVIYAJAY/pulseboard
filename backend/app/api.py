@@ -46,8 +46,12 @@ def _base_url(request: Request) -> str:
     return f"{proto}://{host}".rstrip("/")
 
 
-def _serialize_student(student: Student, now: datetime) -> dict[str, Any]:
+def _serialize_student(student: Student, now: datetime, session: Optional[Session] = None) -> dict[str, Any]:
     stuck_seconds = max(0.0, (now - student.stage_entered_at).total_seconds())
+    answered_count = 0
+    total_eligible = 0
+    if session is not None:
+        _, answered_count, total_eligible = get_next_question(session, student.onboarding_answers or {})
     return {
         "id": student.id,
         "external_id": student.external_id,
@@ -85,6 +89,8 @@ def _serialize_student(student: Student, now: datetime) -> dict[str, Any]:
         "first_login_at": student.first_login_at.isoformat() if student.first_login_at else None,
         "onboarded_at": student.onboarded_at.isoformat() if student.onboarded_at else None,
         "onboarding_answers": student.onboarding_answers,
+        "answered_count": answered_count,
+        "total_eligible": total_eligible,
         "ai_welcome_summary": student.ai_welcome_summary,
         "ai_escalation_brief": student.ai_escalation_brief,
         "created_at": student.created_at.isoformat(),
@@ -322,6 +328,8 @@ def get_student_app_state(token: str, session: Session = Depends(get_session)):
     return {
         "student_name": student.student_name,
         "stage": student.stage,
+        "parent_form_submitted": student.parent_form_submitted_at is not None,
+        "parent_form_token": student.parent_form_token,
         "first_login_completed": student.first_login_at is not None,
         "onboarded": student.stage == OnboardingStage.ONBOARDED.value,
         "answered_count": answered_count,
@@ -337,7 +345,9 @@ def post_first_login(token: str, session: Session = Depends(get_session)):
     try:
         student, already = record_first_login(session, token)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        msg = str(exc)
+        code = 409 if "must be" in msg.lower() else 404
+        raise HTTPException(status_code=code, detail=msg)
     next_q, answered_count, total_eligible = get_next_question(session, student.onboarding_answers or {})
     return {
         "already_logged_in": already,
@@ -353,7 +363,9 @@ def post_onboarding_answer(token: str, payload: AnswerPayload, session: Session 
     try:
         return submit_onboarding_answer(session, token, payload.question_key, payload.answer)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        msg = str(exc)
+        code = 409 if "must be" in msg.lower() else 404
+        raise HTTPException(status_code=code, detail=msg)
 
 
 # ---------------------------------------------------------------------------
@@ -433,7 +445,7 @@ def list_students(
     if stage and stage != "ALL":
         stmt = stmt.where(Student.stage == stage)
     rows = session.exec(stmt).all()
-    return [_serialize_student(s, now) for s in rows]
+    return [_serialize_student(s, now, session) for s in rows]
 
 
 @router.get("/admin/students/{student_id}")

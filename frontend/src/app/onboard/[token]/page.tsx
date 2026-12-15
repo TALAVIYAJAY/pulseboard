@@ -122,8 +122,8 @@ export default function ParentOnboardingPage() {
             <ShieldCheck className="h-5 w-5" />
             <span className="text-xs font-medium uppercase tracking-wider">Secure Parent Link</span>
           </div>
-          <Link href="/" className="text-xs text-slate-400 hover:text-slate-200">
-            Ops Console
+          <Link href="/" className="text-xs text-indigo-300 hover:text-white">
+            ← Back to Dashboard
           </Link>
         </div>
 

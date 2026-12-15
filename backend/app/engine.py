@@ -421,6 +421,9 @@ def record_first_login(session: Session, student_app_token: str) -> tuple[Studen
     if student.first_login_at is not None:
         return student, True
 
+    if student.parent_form_submitted_at is None:
+        raise ValueError("Parent onboarding form must be submitted before student first login.")
+
     student.first_login_at = now
     student.previous_stage = student.stage
     student.stage = OnboardingStage.APP_LOGGED_IN.value
@@ -461,12 +464,11 @@ def submit_onboarding_answer(
     cfg = get_or_create_config(session)
     now = get_simulated_now(cfg.clock_offset_seconds)
 
+    if student.parent_form_submitted_at is None:
+        raise ValueError("Parent onboarding form must be submitted before answering in-app questions.")
+
     if student.first_login_at is None:
-        student.first_login_at = now
-        student.previous_stage = student.stage
-        student.stage = OnboardingStage.APP_LOGGED_IN.value
-        student.stage_entered_at = now
-        student.next_reminder_at = None
+        raise ValueError("Student must complete first login before answering onboarding questions.")
 
     answers = dict(student.onboarding_answers or {})
     answers[question_key] = answer

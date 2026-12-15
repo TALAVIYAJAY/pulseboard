@@ -36,6 +36,8 @@ export interface Student {
   first_login_at: string | null;
   onboarded_at: string | null;
   onboarding_answers: Record<string, string>;
+  answered_count?: number;
+  total_eligible?: number;
   ai_welcome_summary: string | null;
   ai_escalation_brief: string | null;
   created_ist: string;

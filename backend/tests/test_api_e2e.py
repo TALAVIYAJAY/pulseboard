@@ -122,7 +122,16 @@ def test_full_ui_operations_end_to_end(client: TestClient):
     assert morning.json()["in_quiet_hours"] is False
     assert client.post("/api/admin/clock/reset").status_code == 200
 
-    # 8. Parent Form GET + POST -> Stage 4
+    # 8. Strict sequence check: cannot first-login or answer questions BEFORE Parent Form is submitted
+    blocked_login = client.post(f"/api/student-app/{rohan['student_app_token']}/first-login")
+    assert blocked_login.status_code == 409
+    blocked_ans = client.post(
+        f"/api/student-app/{rohan['student_app_token']}/answer",
+        json={"question_key": "primary_goal", "answer": "Improve my study consistency"},
+    )
+    assert blocked_ans.status_code == 409
+
+    # 9. Parent Form GET + POST -> Stage 4
     pf_get = client.get(f"/api/onboard/{rohan['parent_form_token']}")
     assert pf_get.status_code == 200
     assert pf_get.json()["already_submitted"] is False
