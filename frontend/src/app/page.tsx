@@ -64,12 +64,48 @@ export default function HomePage() {
 
   // Add Student (Webhook or Trial) modal state
   const [mode, setMode] = useState<"webhook" | "trial">("webhook");
-  const [eventId, setEventId] = useState("evt_demo_101");
-  const [studentName, setStudentName] = useState("Rohan Verma");
-  const [parentName, setParentName] = useState("Suresh Verma");
-  const [parentPhone, setParentPhone] = useState("+919876543299");
-  const [parentEmail, setParentEmail] = useState("suresh.verma@example.com");
-  const [studentPhone, setStudentPhone] = useState("+919876500099");
+  const [eventId, setEventId] = useState("");
+  const [studentName, setStudentName] = useState("");
+  const [parentName, setParentName] = useState("");
+  const [parentPhone, setParentPhone] = useState("");
+  const [parentEmail, setParentEmail] = useState("");
+  const [studentPhone, setStudentPhone] = useState("");
+
+  function openNewStudentModal() {
+    const firstNames = ["Aryan", "Ishaan", "Riya", "Ananya", "Vihaan", "Sanya", "Karan", "Naina", "Arjun", "Meera"];
+    const lastNames = ["Sharma", "Patel", "Verma", "Nair", "Mehta", "Kapoor", "Joshi", "Rao", "Gupta", "Iyer"];
+    const parentFirsts = ["Rajesh", "Priya", "Suresh", "Neha", "Vikram", "Kavita", "Amit", "Sunita"];
+    const existingNames = new Set(students.map((s) => s.student_name.toLowerCase()));
+
+    let sName = "";
+    let lName = "";
+    for (let i = 0; i < 20; i++) {
+      const f = firstNames[Math.floor(Math.random() * firstNames.length)];
+      lName = lastNames[Math.floor(Math.random() * lastNames.length)];
+      const candidate = `${f} ${lName}`;
+      if (!existingNames.has(candidate.toLowerCase())) {
+        sName = candidate;
+        break;
+      }
+    }
+    if (!sName) {
+      sName = `Student ${Math.floor(100 + Math.random() * 900)}`;
+      lName = "Kumar";
+    }
+    const pFirst = parentFirsts[Math.floor(Math.random() * parentFirsts.length)];
+    const randSuffix = Math.floor(1000 + Math.random() * 9000);
+    const pPhone = `+9198${Math.floor(10000000 + Math.random() * 89999999)}`;
+    const sPhone = `+9197${Math.floor(10000000 + Math.random() * 89999999)}`;
+    const slug = sName.toLowerCase().replace(/\s+/g, ".");
+
+    setEventId(`evt_${Date.now().toString(36)}_${randSuffix}`);
+    setStudentName(sName);
+    setParentName(`${pFirst} ${lName}`);
+    setParentPhone(pPhone);
+    setStudentPhone(sPhone);
+    setParentEmail(`${slug}.${randSuffix}@example.com`);
+    setShowNewModal(true);
+  }
 
   // Add Question state
   const [qKey, setQKey] = useState("");
@@ -291,7 +327,7 @@ export default function HomePage() {
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
             <button
-              onClick={() => setShowNewModal(true)}
+              onClick={openNewStudentModal}
               className="ml-1 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
             >
               <Plus className="h-3.5 w-3.5" /> New Student
