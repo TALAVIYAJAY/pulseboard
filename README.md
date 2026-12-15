@@ -1,5 +1,7 @@
 # Pulseboard — Zero-Touch Student Onboarding & Engagement Engine
 
+> **Live Demo:** https://pulseboard-nine-eosin.vercel.app
+
 Automated student onboarding pipeline built with **FastAPI**, **SQLModel (SQLite local / Neon PostgreSQL prod)**, and **Next.js 15 (TypeScript + Tailwind CSS v4)**, deployed as a single **Vercel Services** app.
 
 ## Quickstart (Local)
