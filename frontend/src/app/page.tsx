@@ -9,6 +9,7 @@ import {
   Clock,
   ExternalLink,
   FastForward,
+  HelpCircle,
   Pause,
   Pencil,
   Play,
@@ -23,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { api, getErrorMessage } from "@/lib/api";
+import { ProductTour, type TourStep } from "@/components/ProductTour";
 import type {
   AttentionItem,
   NotificationOutboxItem,
@@ -61,7 +63,46 @@ export default function HomePage() {
   const [selected, setSelected] = useState<StudentDetail | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [editingSettings, setEditingSettings] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  const tourSteps: TourStep[] = [
+    {
+      target: "new-student",
+      tab: "students",
+      title: "1. Start Onboarding (Trigger)",
+      description:
+        "Simulates a Razorpay payment webhook or Admin Grant Trial. Duplicate events are automatically blocked.",
+    },
+    {
+      target: "time-controls",
+      tab: "students",
+      title: "2. Fast-Forward Time & Quiet Hours",
+      description:
+        "Test 4-hour reminders without waiting. Reminders due at 10 PM IST are held safely and sent at 8:00 AM IST.",
+    },
+    {
+      target: "students-list",
+      tab: "students",
+      title: "3. Strict 4-Step Pipeline",
+      description:
+        "Follows Form → App Login → Adaptive Questions → Done. Steps unlock strictly in order and save progress anytime.",
+    },
+    {
+      target: "tab-outbox",
+      tab: "outbox",
+      title: "4. Alerts & Mocked Outbox",
+      description:
+        "Nothing fails silently: retries, WhatsApp → SMS → Email fallbacks, and CRO escalation briefs appear here.",
+    },
+    {
+      target: "tab-settings",
+      tab: "settings",
+      title: "5. Read-Only Config & Question Tree",
+      description:
+        "Clean summary by default. Click Edit to change intervals, quiet hours, or Stage 5 branching rules without redeploying.",
+    },
+  ];
   const [busy, setBusy] = useState(false);
 
   // Add Student (Webhook or Trial) modal state
@@ -295,7 +336,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div data-tour="time-controls" className="flex flex-wrap items-center gap-1.5">
             <button
               disabled={busy}
               onClick={() => jumpTime({ hours: 4 })}
@@ -335,6 +376,16 @@ export default function HomePage() {
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
             <button
+              onClick={() => {
+                setTab("students");
+                setTourOpen(true);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            >
+              <HelpCircle className="h-3.5 w-3.5 text-indigo-400" /> Tour
+            </button>
+            <button
+              data-tour="new-student"
               onClick={openNewStudentModal}
               className="ml-1 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
             >
@@ -457,6 +508,7 @@ export default function HomePage() {
               return (
                 <button
                   key={t.key}
+                  data-tour={`tab-${t.key}`}
                   onClick={() => setTab(t.key as TabKey)}
                   className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
                     tab === t.key
@@ -485,7 +537,7 @@ export default function HomePage() {
         {/* TAB 1: STUDENTS */}
         {tab === "students" && (
           <div className="space-y-5">
-            <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
+            <div data-tour="students-list" className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400">
                   <tr>
@@ -586,7 +638,7 @@ export default function HomePage() {
                           )}
                         </td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div data-tour="time-controls" className="flex flex-wrap items-center gap-1.5">
                             <Link
                               href={nextHref}
                               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${nextBtnCls}`}
@@ -977,6 +1029,15 @@ export default function HomePage() {
           </div>
         )}
       </main>
+
+      <ProductTour
+        open={tourOpen}
+        steps={tourSteps}
+        onStepChange={(s) => {
+          if (s.tab) setTab(s.tab);
+        }}
+        onClose={() => setTourOpen(false)}
+      />
     </div>
   );
 }
