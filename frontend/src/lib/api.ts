@@ -15,6 +15,17 @@ const client = axios.create({
   timeout: 20000,
 });
 
+export function getErrorMessage(err: unknown, fallback = "Request failed. Please try again."): string {
+  if (axios.isAxiosError(err)) {
+    const detail = err.response?.data?.detail;
+    if (typeof detail === "string" && detail) return detail;
+    if (detail && typeof detail === "object") return JSON.stringify(detail);
+    if (err.message) return err.message;
+  }
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
 export const api = {
   getOverview: async (): Promise<Overview> => (await client.get("/admin/overview")).data,
   getStudents: async (stage = "ALL"): Promise<Student[]> =>

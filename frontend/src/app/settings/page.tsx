@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { GitBranch, MessageSquareText, Pencil, Save, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { api } from "@/lib/api";
+import { api, getErrorMessage } from "@/lib/api";
 import type { Overview, QuestionNode, SystemConfig } from "@/types";
 
 export default function SettingsPage() {
@@ -55,6 +55,8 @@ export default function SettingsPage() {
       setConfig(updated);
       showToast("Saved live — applies immediately with zero redeploy.");
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -86,6 +88,8 @@ export default function SettingsPage() {
       setNewQCondVal("");
       showToast("Question added to live Stage 5 tree.");
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -93,7 +97,7 @@ export default function SettingsPage() {
 
   function startEditQuestion(q: QuestionNode) {
     setEditingQ({ ...q });
-    setEditingQOptions(q.options.join(", "));
+    setEditingQOptions((q.options ?? []).join(", "));
     setEditingQCondKey(q.condition?.question_key || "");
     setEditingQCondVal(q.condition?.equals || "");
   }
@@ -117,6 +121,8 @@ export default function SettingsPage() {
       setEditingQ(null);
       showToast(`Updated '${editingQ.key}' live.`);
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -253,7 +259,7 @@ export default function SettingsPage() {
                             #{q.order_index} {q.key}
                           </span>
                           <p className="mt-0.5 font-medium text-white">{q.prompt}</p>
-                          <p className="mt-1 text-[10px] text-slate-400">Options: {q.options.join(" | ")}</p>
+                          <p className="mt-1 text-[10px] text-slate-400">Options: {(q.options ?? []).join(" | ")}</p>
                           {q.condition && (
                             <p className="mt-1 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
                               IF {q.condition.question_key} == &quot;{q.condition.equals}&quot;
@@ -272,9 +278,13 @@ export default function SettingsPage() {
                             <button
                               title="Delete question"
                               onClick={async () => {
-                                await api.deleteQuestion(q.id!);
-                                showToast(`Removed question '${q.key}'.`);
-                                await refresh();
+                                try {
+                                  await api.deleteQuestion(q.id!);
+                                  showToast(`Removed question '${q.key}'.`);
+                                  await refresh();
+                                } catch (err) {
+                                  showToast(getErrorMessage(err));
+                                }
                               }}
                               className="text-slate-500 hover:text-red-400"
                             >

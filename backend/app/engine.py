@@ -475,6 +475,7 @@ def submit_onboarding_answer(
     student.onboarding_answers = answers
 
     next_q, answered_count, total_eligible = get_next_question(session, answers)
+    next_q_dict = next_q.model_dump() if next_q else None
 
     completed = next_q is None
     if completed:
@@ -515,7 +516,7 @@ def submit_onboarding_answer(
         "answered_count": answered_count,
         "total_eligible": total_eligible,
         "answers": student.onboarding_answers,
-        "next_question": next_q.model_dump() if next_q else None,
+        "next_question": next_q_dict,
         "ai_welcome_summary": student.ai_welcome_summary,
         "stage": student.stage,
     }
@@ -955,9 +956,17 @@ def trigger_stage6_nudge(
 
 def reset_demo_data(session: Session) -> dict[str, Any]:
     """Reset students, outbox, logs, attention items, clock offset, and re-seed 2 clean demo students."""
-    for model in (NotificationOutbox, AttentionItem, EventLog, IdempotencyRecord, Student, QuestionNode):
+    # Delete child tables first and flush before deleting parent Student rows (Postgres FK-safe)
+    for model in (NotificationOutbox, AttentionItem, EventLog, IdempotencyRecord):
         for row in session.exec(select(model)).all():
             session.delete(row)
+    session.flush()
+
+    for model in (Student, QuestionNode):
+        for row in session.exec(select(model)).all():
+            session.delete(row)
+    session.flush()
+
     cfg = get_or_create_config(session)
     cfg.clock_offset_seconds = 0.0
     cfg.simulate_whatsapp_fail = False

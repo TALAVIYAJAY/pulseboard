@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, FastForward, RotateCcw, ShieldAlert, Trash2, Zap } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { api } from "@/lib/api";
+import { api, getErrorMessage } from "@/lib/api";
 import type { Overview, SystemConfig } from "@/types";
 
 export default function SimulatorPage() {
@@ -55,6 +55,8 @@ export default function SimulatorPage() {
         `Demo Clock → ${res.simulated_now_ist} | Sent: ${t.reminders_sent}, Quiet-hour deferred: ${t.deferred_quiet_hours}, Escalated: ${t.escalated}`
       );
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -66,6 +68,8 @@ export default function SimulatorPage() {
       const res = await api.resetClock();
       showToast(`Returned to real IST time: ${res.simulated_now_ist}`);
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -86,6 +90,8 @@ export default function SimulatorPage() {
       });
       showToast(res.message);
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -104,6 +110,8 @@ export default function SimulatorPage() {
       });
       showToast(res.message);
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -116,6 +124,8 @@ export default function SimulatorPage() {
       const updated = await api.updateConfig({ [key]: val });
       setConfig(updated);
       showToast("Fault simulation updated.");
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -128,6 +138,8 @@ export default function SimulatorPage() {
       const res = await api.resetDemoData();
       showToast(res.message);
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }

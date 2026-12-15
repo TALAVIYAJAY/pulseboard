@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Smartphone, Sparkles, ArrowRight, AlertTriangle } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, getErrorMessage } from "@/lib/api";
 import type { QuestionNode } from "@/types";
 
 interface AppState {
@@ -37,10 +37,13 @@ export default function StudentAppPage() {
 
   async function handleFirstLogin() {
     setBusy(true);
+    setError(null);
     try {
       await api.firstLogin(token);
       const updated = await api.getStudentApp(token);
       setState(updated);
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -48,6 +51,7 @@ export default function StudentAppPage() {
 
   async function handleAnswer(questionKey: string, answer: string) {
     setBusy(true);
+    setError(null);
     try {
       const res = await api.submitAnswer(token, questionKey, answer);
       setState((prev) =>
@@ -65,6 +69,8 @@ export default function StudentAppPage() {
             }
           : prev
       );
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -195,7 +201,7 @@ export default function StudentAppPage() {
             )}
 
             <div className="mt-5 space-y-2.5">
-              {state.next_question.options.map((option) => (
+              {(state.next_question.options ?? []).map((option) => (
                 <button
                   key={option}
                   disabled={busy}

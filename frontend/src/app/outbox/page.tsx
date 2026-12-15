@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Bell, CheckCircle2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { api } from "@/lib/api";
+import { api, getErrorMessage } from "@/lib/api";
 import type { AttentionItem, NotificationOutboxItem, Overview } from "@/types";
 
 const STATUS_STYLES: Record<string, string> = {
@@ -105,6 +105,8 @@ export default function OutboxPage() {
                         await api.resolveAttention(item.id);
                         showToast("Marked as resolved.");
                         await refresh();
+                      } catch (err) {
+                        showToast(getErrorMessage(err));
                       } finally {
                         setBusy(false);
                       }

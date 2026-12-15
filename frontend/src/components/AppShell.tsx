@@ -97,7 +97,7 @@ export function AppShell({
         </nav>
 
         {/* System Health Card in Sidebar */}
-        {overview && (
+        {overview?.runtime && (
           <div className="hidden space-y-2.5 border-t border-slate-800/80 p-4 text-[11px] text-slate-400 lg:block">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               System Status
@@ -127,7 +127,7 @@ export function AppShell({
                 Last check:{" "}
                 <span className="text-slate-300">{overview.runtime.last_tick_ist || "Not run yet"}</span>
               </div>
-              <div className="mt-0.5 font-mono">Build: {overview.runtime.commit_sha}</div>
+              <div className="mt-0.5 font-mono">Build: {overview.runtime.commit_sha || "local"}</div>
             </div>
           </div>
         )}

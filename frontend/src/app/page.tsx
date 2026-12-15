@@ -15,7 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { api } from "@/lib/api";
+import { api, getErrorMessage } from "@/lib/api";
 import type { Overview, Student, StudentDetail } from "@/types";
 
 const STAGE_META: Record<string, { label: string; badge: string; step: number }> = {
@@ -98,8 +98,12 @@ export default function LivePipelinePage() {
   }, [refresh]);
 
   async function selectStudent(id: string) {
-    const detail = await api.getStudentDetail(id);
-    setSelected(detail);
+    try {
+      const detail = await api.getStudentDetail(id);
+      setSelected(detail);
+    } catch (err) {
+      showToast(getErrorMessage(err));
+    }
   }
 
   async function handleRunScheduler() {
@@ -109,6 +113,8 @@ export default function LivePipelinePage() {
       showToast(`Scheduler ran: ${res.summary}`);
       await refresh();
       if (selected) await selectStudent(selected.student.id);
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -120,6 +126,8 @@ export default function LivePipelinePage() {
       const res = await api.resetClock();
       showToast(`Returned to real IST time: ${res.simulated_now_ist}`);
       await refresh();
+    } catch (err) {
+      showToast(getErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -263,10 +271,14 @@ export default function LivePipelinePage() {
                     <button
                       title={stu.is_paused ? "Resume automation" : "Pause automation"}
                       onClick={async () => {
-                        if (stu.is_paused) await api.resumeStudent(stu.id);
-                        else await api.pauseStudent(stu.id);
-                        await refresh();
-                        if (isSelected) await selectStudent(stu.id);
+                        try {
+                          if (stu.is_paused) await api.resumeStudent(stu.id);
+                          else await api.pauseStudent(stu.id);
+                          await refresh();
+                          if (isSelected) await selectStudent(stu.id);
+                        } catch (err) {
+                          showToast(getErrorMessage(err));
+                        }
                       }}
                       className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-300 hover:bg-slate-800"
                     >
@@ -279,10 +291,14 @@ export default function LivePipelinePage() {
                     <button
                       title="Manual resend"
                       onClick={async () => {
-                        const r = await api.resendStudent(stu.id);
-                        showToast(r.resent ? `Manually resent: ${r.step}` : r.message);
-                        await refresh();
-                        if (isSelected) await selectStudent(stu.id);
+                        try {
+                          const r = await api.resendStudent(stu.id);
+                          showToast(r.resent ? `Manually resent: ${r.step}` : r.message);
+                          await refresh();
+                          if (isSelected) await selectStudent(stu.id);
+                        } catch (err) {
+                          showToast(getErrorMessage(err));
+                        }
                       }}
                       className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-300 hover:bg-slate-800"
                     >
@@ -433,10 +449,17 @@ export default function LivePipelinePage() {
                       <button
                         disabled={busy}
                         onClick={async () => {
-                          const r = await api.sendStage6Nudge(selected.student.id, "missed_study_log");
-                          showToast(r.message);
-                          await refresh();
-                          await selectStudent(selected.student.id);
+                          setBusy(true);
+                          try {
+                            const r = await api.sendStage6Nudge(selected.student.id, "missed_study_log");
+                            showToast(r.message);
+                            await refresh();
+                            await selectStudent(selected.student.id);
+                          } catch (err) {
+                            showToast(getErrorMessage(err));
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
                         className="rounded-lg border border-sky-700/60 bg-sky-950/40 px-3 py-2 text-left text-xs font-medium text-sky-200 hover:bg-sky-900/40"
                       >
@@ -445,10 +468,17 @@ export default function LivePipelinePage() {
                       <button
                         disabled={busy}
                         onClick={async () => {
-                          const r = await api.sendStage6Nudge(selected.student.id, "missed_mentor_session");
-                          showToast(r.message);
-                          await refresh();
-                          await selectStudent(selected.student.id);
+                          setBusy(true);
+                          try {
+                            const r = await api.sendStage6Nudge(selected.student.id, "missed_mentor_session");
+                            showToast(r.message);
+                            await refresh();
+                            await selectStudent(selected.student.id);
+                          } catch (err) {
+                            showToast(getErrorMessage(err));
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
                         className="rounded-lg border border-purple-700/60 bg-purple-950/40 px-3 py-2 text-left text-xs font-medium text-purple-200 hover:bg-purple-900/40"
                       >
