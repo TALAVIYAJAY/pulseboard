@@ -638,44 +638,12 @@ export default function HomePage() {
                           )}
                         </td>
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                          <div data-tour="time-controls" className="flex flex-wrap items-center gap-1.5">
-                            <Link
-                              href={nextHref}
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${nextBtnCls}`}
-                            >
-                              {nextLabel} <ExternalLink className="h-2.5 w-2.5" />
-                            </Link>
-                            <button
-                              title={stu.is_paused ? "Resume" : "Pause"}
-                              onClick={async () => {
-                                try {
-                                  if (stu.is_paused) await api.resumeStudent(stu.id);
-                                  else await api.pauseStudent(stu.id);
-                                  await refresh();
-                                } catch (err) {
-                                  notify(getErrorMessage(err));
-                                }
-                              }}
-                              className="rounded border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:bg-slate-800"
-                            >
-                              {stu.is_paused ? <Play className="h-3 w-3 text-emerald-400" /> : <Pause className="h-3 w-3 text-amber-400" />}
-                            </button>
-                            <button
-                              title="Resend current step"
-                              onClick={async () => {
-                                try {
-                                  const r = await api.resendStudent(stu.id);
-                                  notify(r.resent ? `Resent: ${r.step}` : r.message);
-                                  await refresh();
-                                } catch (err) {
-                                  notify(getErrorMessage(err));
-                                }
-                              }}
-                              className="rounded border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:bg-slate-800"
-                            >
-                              <Send className="h-3 w-3" />
-                            </button>
-                          </div>
+                          <Link
+                            href={nextHref}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${nextBtnCls}`}
+                          >
+                            {nextLabel} <ExternalLink className="h-2.5 w-2.5" />
+                          </Link>
                         </td>
                       </tr>
                     );
@@ -687,14 +655,54 @@ export default function HomePage() {
             {/* Clean Inspector Drawer */}
             {selected && (
               <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
                   <div>
                     <h2 className="text-sm font-bold text-white">{selected.student.student_name} — History</h2>
                     <p className="text-xs text-slate-400">{selected.student.last_reminder_note}</p>
                   </div>
-                  <button onClick={() => setSelected(null)} className="text-xs text-slate-400 hover:text-white">
-                    Close ✕
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={async () => {
+                        try {
+                          if (selected.student.is_paused) await api.resumeStudent(selected.student.id);
+                          else await api.pauseStudent(selected.student.id);
+                          await refresh();
+                          await openDetail(selected.student.id);
+                        } catch (err) {
+                          notify(getErrorMessage(err));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                    >
+                      {selected.student.is_paused ? (
+                        <>
+                          <Play className="h-3 w-3 text-emerald-400" /> Resume
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="h-3 w-3 text-amber-400" /> Pause
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          const r = await api.resendStudent(selected.student.id);
+                          notify(r.resent ? `Resent: ${r.step}` : r.message);
+                          await refresh();
+                          await openDetail(selected.student.id);
+                        } catch (err) {
+                          notify(getErrorMessage(err));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                    >
+                      <Send className="h-3 w-3 text-sky-400" /> Resend Link
+                    </button>
+                    <button onClick={() => setSelected(null)} className="ml-1 text-xs text-slate-400 hover:text-white">
+                      Close ✕
+                    </button>
+                  </div>
                 </div>
 
                 {(selected.student.ai_welcome_summary || selected.student.ai_escalation_brief) && (
