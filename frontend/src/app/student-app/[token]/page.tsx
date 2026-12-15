@@ -102,13 +102,12 @@ export default function StudentAppPage() {
     state.total_eligible > 0 ? Math.min(100, Math.round((state.answered_count / state.total_eligible) * 100)) : 0;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-[2rem] border-4 border-slate-800 bg-slate-900 p-6 shadow-2xl">
-        <div className="mx-auto mb-5 h-1.5 w-16 rounded-full bg-slate-700" />
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
           <div className="flex items-center gap-2 text-indigo-400">
             <Smartphone className="h-4 w-4" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Student App Simulator</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Student App</span>
           </div>
           <Link href="/" className="text-xs text-slate-400 hover:text-white">
             Ops Console
@@ -135,31 +134,31 @@ export default function StudentAppPage() {
             </button>
           </div>
         ) : state.onboarded ? (
-          <div className="space-y-5 py-4">
+          <div className="space-y-3 py-3">
             <div className="text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
-              <h1 className="mt-3 text-2xl font-bold text-white">You&apos;re All Set!</h1>
-              <p className="mt-1 text-xs uppercase tracking-wider text-emerald-400">Stage: ONBOARDED</p>
+              <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-400" />
+              <h1 className="mt-2 text-lg font-bold text-white">You&apos;re All Set!</h1>
+              <p className="text-[11px] uppercase tracking-wider text-emerald-400">Stage: ONBOARDED</p>
             </div>
 
             {state.ai_welcome_summary && (
-              <div className="rounded-xl border border-indigo-800/60 bg-indigo-950/40 p-4">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-indigo-300">
+              <div className="rounded-xl border border-indigo-800/60 bg-indigo-950/40 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-indigo-300">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Personalized Welcome Summary (AI / Fallback)
+                  Welcome Summary
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-slate-200">{state.ai_welcome_summary}</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-200">{state.ai_welcome_summary}</p>
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Saved Adaptive Answers
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Saved Answers
               </p>
-              <dl className="mt-3 space-y-2 text-xs">
+              <dl className="mt-2 space-y-1.5 text-xs">
                 {Object.entries(state.answers ?? {}).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-3 border-b border-slate-800/60 pb-1.5">
-                    <dt className="font-mono text-slate-400">{k}</dt>
+                  <div key={k} className="flex justify-between gap-3 border-b border-slate-800/60 pb-1 last:border-0 last:pb-0">
+                    <dt className="font-mono text-[11px] text-slate-400">{k}</dt>
                     <dd className="text-right font-medium text-slate-100">{String(v)}</dd>
                   </div>
                 ))}
@@ -168,9 +167,9 @@ export default function StudentAppPage() {
 
             <Link
               href="/"
-              className="block w-full rounded-xl border border-slate-700 py-2.5 text-center text-sm font-medium text-slate-200 hover:bg-slate-800"
+              className="block w-full rounded-xl border border-slate-700 py-2 text-center text-xs font-medium text-slate-200 hover:bg-slate-800"
             >
-              Return to Admin Ops Console
+              Return to Ops Console
             </Link>
           </div>
         ) : state.next_question ? (

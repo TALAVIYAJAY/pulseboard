@@ -115,9 +115,9 @@ export default function ParentOnboardingPage() {
   const apkUrl = submittedResult?.apk_download_url || data.apk_download_url;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-xl rounded-2xl border border-slate-800 bg-slate-900/90 p-8 shadow-2xl">
-        <div className="flex items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-4">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/90 p-5 shadow-2xl">
+        <div className="flex items-center justify-between gap-4 border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2 text-emerald-400">
             <ShieldCheck className="h-5 w-5" />
             <span className="text-xs font-medium uppercase tracking-wider">Secure Parent Link</span>
