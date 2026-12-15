@@ -37,6 +37,13 @@ import type {
 
 type TabKey = "students" | "outbox" | "settings";
 
+interface DemoLogStep {
+  id: number;
+  title: string;
+  detail: string;
+  status: "running" | "done" | "error";
+}
+
 const STAGE_LABEL: Record<string, { text: string; cls: string }> = {
   LINK_SENT: { text: "Waiting Form", cls: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
   FORM_SUBMITTED: { text: "Waiting App", cls: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30" },
@@ -65,7 +72,10 @@ export default function HomePage() {
   const [editingSettings, setEditingSettings] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [autoDemoStatus, setAutoDemoStatus] = useState<string | null>(null);
+  const [demoPanelOpen, setDemoPanelOpen] = useState(false);
+  const [demoStudentName, setDemoStudentName] = useState("");
+  const [demoStudentId, setDemoStudentId] = useState<string | null>(null);
+  const [demoSteps, setDemoSteps] = useState<DemoLogStep[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
   const tourSteps: TourStep[] = [
@@ -179,9 +189,21 @@ export default function HomePage() {
     setBusy(true);
     setTab("students");
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const pushStep = (id: number, title: string, detail: string) => {
+      setDemoSteps((prev) => [
+        ...prev.map((step) => (step.status === "running" ? { ...step, status: "done" as const } : step)),
+        { id, title, detail, status: "running" },
+      ]);
+    };
+
     try {
       const s = generateUniqueStudent();
-      setAutoDemoStatus(`Auto-Demo (1/6): Payment webhook received for ${s.studentName}…`);
+      setDemoStudentName(s.studentName);
+      setDemoStudentId(null);
+      setDemoSteps([]);
+      setDemoPanelOpen(true);
+
+      pushStep(1, "Payment Webhook Triggered", `Created ${s.studentName} (${s.eventId}), sent Parent Form link & alerted CRO.`);
       const wh = await api.triggerRazorpayWebhook({
         event_id: s.eventId,
         student_name: s.studentName,
@@ -191,20 +213,21 @@ export default function HomePage() {
         student_phone: s.studentPhone,
       });
       const stu = wh.student as Student;
+      setDemoStudentId(stu.id);
       await refresh();
       await wait(1100);
 
-      setAutoDemoStatus("Auto-Demo (2/6): Jumping to 10:00 PM IST (Quiet Hours — reminder held)...");
+      pushStep(2, "Quiet Hours Check (10:00 PM IST)", "Reminder fell outside 8 AM – 8 PM IST, so it was held safely (not skipped, not sent at night).");
       await api.advanceClock({ set_ist_hour: 22 });
       await refresh();
       await wait(1100);
 
-      setAutoDemoStatus("Auto-Demo (3/6): Jumping to 8:00 AM IST (Morning reminder fires)...");
+      pushStep(3, "Morning Release (8:00 AM IST)", "Quiet hours ended at 8:00 AM IST — held reminder automatically fired to parent & CRO.");
       await api.advanceClock({ set_ist_hour: 8 });
       await refresh();
       await wait(1100);
 
-      setAutoDemoStatus(`Auto-Demo (4/6): ${s.parentName} submits Parent Form → APK link sent...`);
+      pushStep(4, "Parent Submits Form → APK Sent", `${s.parentName} submitted form. Form reminders stopped & APK link sent immediately.`);
       await api.submitParentForm(stu.parent_form_token, {
         student_phone: s.studentPhone,
         school_name: "Delhi Public School",
@@ -215,24 +238,26 @@ export default function HomePage() {
       await refresh();
       await wait(1100);
 
-      setAutoDemoStatus(`Auto-Demo (5/6): ${s.studentName} installs app & completes First Login...`);
+      pushStep(5, "App Install & First Login", `${s.studentName} logged in for the first time — Stage 4 install reminders stopped.`);
       await api.firstLogin(stu.student_app_token);
       await refresh();
       await wait(900);
 
-      setAutoDemoStatus(`Auto-Demo (6/6): Answering Stage 5 adaptive questions → Onboarded...`);
+      pushStep(6, "Adaptive Questions → Onboarded", "Answered 3 rule-based questions (exam branch skipped) & generated welcome summary.");
       await api.submitAnswer(stu.student_app_token, "primary_goal", "Improve my study consistency");
       await api.submitAnswer(stu.student_app_token, "preparing_exam", "No");
       await api.submitAnswer(stu.student_app_token, "daily_checkin_time", "7:00 PM - 8:00 PM");
 
       await api.resetClock();
+      setDemoSteps((prev) => prev.map((step) => ({ ...step, status: "done" as const })));
       await refresh();
-      await openDetail(stu.id);
-      notify(`Auto-Demo complete! ${s.studentName} is now ONBOARDED.`);
     } catch (err) {
-      notify(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setDemoSteps((prev) => [
+        ...prev.map((step) => (step.status === "running" ? { ...step, status: "error" as const, detail: msg } : step)),
+      ]);
+      notify(msg);
     } finally {
-      setAutoDemoStatus(null);
       setBusy(false);
     }
   }
@@ -587,12 +612,6 @@ export default function HomePage() {
       )}
 
       <main className="mx-auto max-w-6xl space-y-5 px-5 py-6">
-        {autoDemoStatus && (
-          <div className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-950/50 px-4 py-2.5 text-xs font-medium text-indigo-200">
-            <Sparkles className="h-4 w-4 animate-pulse text-indigo-400" />
-            {autoDemoStatus}
-          </div>
-        )}
         {/* 3 Simple Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div className="flex gap-2">
@@ -1138,6 +1157,76 @@ export default function HomePage() {
           </div>
         )}
       </main>
+
+      {/* Persistent Side Live-Feed for Auto-Demo */}
+      {demoPanelOpen && (
+        <aside className="fixed top-20 right-4 bottom-4 z-30 flex w-80 flex-col rounded-2xl border border-indigo-500/40 bg-slate-900/95 p-4 shadow-2xl backdrop-blur">
+          <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+                Auto-Demo Live Feed
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Student: <strong className="text-slate-200">{demoStudentName}</strong>
+              </p>
+            </div>
+            <button
+              onClick={() => setDemoPanelOpen(false)}
+              title="Close live feed"
+              className="text-slate-400 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-1 text-xs">
+            {demoSteps.map((st) => (
+              <div
+                key={st.id}
+                className={`rounded-xl border p-2.5 ${
+                  st.status === "running"
+                    ? "border-indigo-500/60 bg-indigo-950/40"
+                    : st.status === "error"
+                      ? "border-red-700/60 bg-red-950/40"
+                      : "border-slate-800 bg-slate-950/70"
+                }`}
+              >
+                <div className="flex items-center gap-2 font-semibold text-white">
+                  {st.status === "done" ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  ) : st.status === "error" ? (
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-400" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-400" />
+                  )}
+                  <span>
+                    {st.id}. {st.title}
+                  </span>
+                </div>
+                <p className="mt-1 pl-5 text-[11px] leading-relaxed text-slate-300">{st.detail}</p>
+              </div>
+            ))}
+          </div>
+
+          {!busy && demoStudentId && (
+            <div className="mt-3 flex gap-2 border-t border-slate-800 pt-3">
+              <button
+                onClick={() => openDetail(demoStudentId)}
+                className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+              >
+                Inspect History
+              </button>
+              <button
+                onClick={() => setDemoPanelOpen(false)}
+                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+              >
+                Close
+              </button>
+            </div>
+          )}
+        </aside>
+      )}
 
       <ProductTour
         open={tourOpen}
