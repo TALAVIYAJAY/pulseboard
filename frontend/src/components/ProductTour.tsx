@@ -34,18 +34,27 @@ export function ProductTour({ open, steps, onStepChange, onClose }: ProductTourP
     const measure = () => {
       const el = document.querySelector(`[data-tour="${step.target}"]`);
       if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
         setRect(el.getBoundingClientRect());
       } else {
         setRect(null);
       }
     };
 
-    const t = setTimeout(measure, 80);
+    const topTargets = new Set(["new-student", "time-controls", "tab-outbox", "tab-settings"]);
+    if (topTargets.has(step.target)) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      const el = document.querySelector(`[data-tour="${step.target}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    const t1 = setTimeout(measure, 120);
+    const t2 = setTimeout(measure, 320);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
-      clearTimeout(t);
+      clearTimeout(t1);
+      clearTimeout(t2);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };

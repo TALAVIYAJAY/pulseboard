@@ -64,6 +64,8 @@ export default function HomePage() {
   const [showNewModal, setShowNewModal] = useState(false);
   const [editingSettings, setEditingSettings] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [autoDemoStatus, setAutoDemoStatus] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const tourSteps: TourStep[] = [
@@ -114,7 +116,7 @@ export default function HomePage() {
   const [parentEmail, setParentEmail] = useState("");
   const [studentPhone, setStudentPhone] = useState("");
 
-  function openNewStudentModal() {
+  function generateUniqueStudent() {
     const firstNames = ["Aryan", "Ishaan", "Riya", "Ananya", "Vihaan", "Sanya", "Karan", "Naina", "Arjun", "Meera"];
     const lastNames = ["Sharma", "Patel", "Verma", "Nair", "Mehta", "Kapoor", "Joshi", "Rao", "Gupta", "Iyer"];
     const parentFirsts = ["Rajesh", "Priya", "Suresh", "Neha", "Vikram", "Kavita", "Amit", "Sunita"];
@@ -141,13 +143,98 @@ export default function HomePage() {
     const sPhone = `+9197${Math.floor(10000000 + Math.random() * 89999999)}`;
     const slug = sName.toLowerCase().replace(/\s+/g, ".");
 
-    setEventId(`evt_${Date.now().toString(36)}_${randSuffix}`);
-    setStudentName(sName);
-    setParentName(`${pFirst} ${lName}`);
-    setParentPhone(pPhone);
-    setStudentPhone(sPhone);
-    setParentEmail(`${slug}.${randSuffix}@example.com`);
+    return {
+      eventId: `evt_${Date.now().toString(36)}_${randSuffix}`,
+      studentName: sName,
+      parentName: `${pFirst} ${lName}`,
+      parentPhone: pPhone,
+      studentPhone: sPhone,
+      parentEmail: `${slug}.${randSuffix}@example.com`,
+    };
+  }
+
+  function openNewStudentModal() {
+    const s = generateUniqueStudent();
+    setEventId(s.eventId);
+    setStudentName(s.studentName);
+    setParentName(s.parentName);
+    setParentPhone(s.parentPhone);
+    setStudentPhone(s.studentPhone);
+    setParentEmail(s.parentEmail);
     setShowNewModal(true);
+  }
+
+  async function handleManualRefresh() {
+    setRefreshing(true);
+    try {
+      await refresh();
+      notify("Synced with database.");
+    } finally {
+      setTimeout(() => setRefreshing(false), 300);
+    }
+  }
+
+  async function runAutoDemo() {
+    if (busy) return;
+    setBusy(true);
+    setTab("students");
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      const s = generateUniqueStudent();
+      setAutoDemoStatus(`Auto-Demo (1/6): Payment webhook received for ${s.studentName}…`);
+      const wh = await api.triggerRazorpayWebhook({
+        event_id: s.eventId,
+        student_name: s.studentName,
+        parent_name: s.parentName,
+        parent_phone: s.parentPhone,
+        parent_email: s.parentEmail,
+        student_phone: s.studentPhone,
+      });
+      const stu = wh.student as Student;
+      await refresh();
+      await wait(1100);
+
+      setAutoDemoStatus("Auto-Demo (2/6): Jumping to 10:00 PM IST (Quiet Hours — reminder held)...");
+      await api.advanceClock({ set_ist_hour: 22 });
+      await refresh();
+      await wait(1100);
+
+      setAutoDemoStatus("Auto-Demo (3/6): Jumping to 8:00 AM IST (Morning reminder fires)...");
+      await api.advanceClock({ set_ist_hour: 8 });
+      await refresh();
+      await wait(1100);
+
+      setAutoDemoStatus(`Auto-Demo (4/6): ${s.parentName} submits Parent Form → APK link sent...`);
+      await api.submitParentForm(stu.parent_form_token, {
+        student_phone: s.studentPhone,
+        school_name: "Delhi Public School",
+        city: "Gurugram",
+        preferred_mentor_topic: "Academic Consistency & Study Habits",
+        consent_accepted: true,
+      });
+      await refresh();
+      await wait(1100);
+
+      setAutoDemoStatus(`Auto-Demo (5/6): ${s.studentName} installs app & completes First Login...`);
+      await api.firstLogin(stu.student_app_token);
+      await refresh();
+      await wait(900);
+
+      setAutoDemoStatus(`Auto-Demo (6/6): Answering Stage 5 adaptive questions → Onboarded...`);
+      await api.submitAnswer(stu.student_app_token, "primary_goal", "Improve my study consistency");
+      await api.submitAnswer(stu.student_app_token, "preparing_exam", "No");
+      await api.submitAnswer(stu.student_app_token, "daily_checkin_time", "7:00 PM - 8:00 PM");
+
+      await api.resetClock();
+      await refresh();
+      await openDetail(stu.id);
+      notify(`Auto-Demo complete! ${s.studentName} is now ONBOARDED.`);
+    } catch (err) {
+      notify(getErrorMessage(err));
+    } finally {
+      setAutoDemoStatus(null);
+      setBusy(false);
+    }
   }
 
   // Add Question state
@@ -369,11 +456,19 @@ export default function HomePage() {
               </button>
             )}
             <button
-              onClick={refresh}
+              onClick={handleManualRefresh}
+              disabled={refreshing}
               title="Refresh"
               className="rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-indigo-400" : ""}`} />
+            </button>
+            <button
+              disabled={busy}
+              onClick={runAutoDemo}
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-600/50 bg-indigo-950/50 px-2.5 py-1.5 text-xs font-medium text-indigo-200 hover:bg-indigo-900/50 disabled:opacity-50"
+            >
+              <Play className="h-3 w-3 text-indigo-400" /> Auto-Demo
             </button>
             <button
               onClick={() => {
@@ -492,6 +587,12 @@ export default function HomePage() {
       )}
 
       <main className="mx-auto max-w-6xl space-y-5 px-5 py-6">
+        {autoDemoStatus && (
+          <div className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-950/50 px-4 py-2.5 text-xs font-medium text-indigo-200">
+            <Sparkles className="h-4 w-4 animate-pulse text-indigo-400" />
+            {autoDemoStatus}
+          </div>
+        )}
         {/* 3 Simple Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div className="flex gap-2">
