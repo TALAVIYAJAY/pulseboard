@@ -93,6 +93,8 @@ export default function LivePipelinePage() {
 
   useEffect(() => {
     refresh();
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
   }, [refresh]);
 
   async function selectStudent(id: string) {

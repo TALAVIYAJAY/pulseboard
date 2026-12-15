@@ -42,6 +42,8 @@ export default function OutboxPage() {
 
   useEffect(() => {
     refresh();
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
   }, [refresh]);
 
   return (
