@@ -263,7 +263,6 @@ export default function HomePage() {
   }
 
   // Add Question state
-  const [qKey, setQKey] = useState("");
   const [qPrompt, setQPrompt] = useState("");
   const [qOptions, setQOptions] = useState("Yes, No");
   const [qCondKey, setQCondKey] = useState("");
@@ -389,11 +388,18 @@ export default function HomePage() {
 
   async function addQuestion(e: React.FormEvent) {
     e.preventDefault();
-    if (!qKey.trim() || !qPrompt.trim()) return;
+    if (!qPrompt.trim()) return;
     setBusy(true);
     try {
+      const baseSlug = qPrompt
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 28);
+      const autoKey = `${baseSlug || "question"}_${Date.now().toString(36).slice(-3)}`;
       await api.createQuestion({
-        key: qKey.trim().toLowerCase().replace(/\s+/g, "_"),
+        key: autoKey,
         order_index: questions.length + 1,
         prompt: qPrompt.trim(),
         question_type: "single_choice",
@@ -404,8 +410,8 @@ export default function HomePage() {
         condition: qCondKey.trim() && qCondVal.trim() ? { question_key: qCondKey.trim(), equals: qCondVal.trim() } : null,
         is_active: true,
       });
-      setQKey("");
       setQPrompt("");
+      setQOptions("Yes, No");
       setQCondKey("");
       setQCondVal("");
       notify("Question added.");
@@ -731,7 +737,7 @@ export default function HomePage() {
                                 step3Done ? "text-emerald-400" : step2Done ? "font-semibold text-purple-300" : "text-slate-500"
                               }
                             >
-                              {step3Done ? "✓" : step2Done ? "●" : "○"} 3. Qs ({ansCount}/{totCount})
+                              {step3Done ? "✓ 3. Qs Done" : `${step2Done ? "●" : "○"} 3. Qs (${ansCount}/${totCount})`}
                             </span>
                             <span className="text-slate-600">→</span>
                             <span className={step3Done ? "font-semibold text-emerald-400" : "text-slate-500"}>
@@ -1091,7 +1097,7 @@ export default function HomePage() {
                         <p className="text-white">{q.prompt}</p>
                         {q.condition && (
                           <span className="text-[10px] text-amber-300">
-                            IF {q.condition.question_key} == &quot;{q.condition.equals}&quot;
+                            Only show when {q.condition.question_key} = &quot;{q.condition.equals}&quot;
                           </span>
                         )}
                       </div>
@@ -1117,35 +1123,38 @@ export default function HomePage() {
                 {editingSettings && (
                   <form onSubmit={addQuestion} className="space-y-2 border-t border-slate-800 pt-3 text-xs">
                     <input
-                      value={qKey}
-                      onChange={(e) => setQKey(e.target.value)}
-                      placeholder="key (e.g. study_style)"
-                      className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white"
-                    />
-                    <input
                       value={qPrompt}
                       onChange={(e) => setQPrompt(e.target.value)}
-                      placeholder="Question prompt"
+                      placeholder="Question (e.g. Do you prefer morning study?)"
+                      required
                       className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
                     />
-                    <div className="grid grid-cols-3 gap-2">
-                      <input
-                        value={qOptions}
-                        onChange={(e) => setQOptions(e.target.value)}
-                        placeholder="Options (comma)"
-                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
-                      />
-                      <input
+                    <input
+                      value={qOptions}
+                      onChange={(e) => setQOptions(e.target.value)}
+                      placeholder="Answer choices (comma-separated, e.g. Yes, No)"
+                      required
+                      className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
                         value={qCondKey}
                         onChange={(e) => setQCondKey(e.target.value)}
-                        placeholder="IF key"
-                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-white"
-                      />
+                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
+                      >
+                        <option value="">Always show (no condition)</option>
+                        {questions.map((item) => (
+                          <option key={item.key} value={item.key}>
+                            Only if {item.key} =
+                          </option>
+                        ))}
+                      </select>
                       <input
                         value={qCondVal}
                         onChange={(e) => setQCondVal(e.target.value)}
-                        placeholder="equals"
-                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white"
+                        disabled={!qCondKey}
+                        placeholder={qCondKey ? "Expected answer (e.g. Yes)" : "No condition"}
+                        className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-white disabled:opacity-40"
                       />
                     </div>
                     <button
