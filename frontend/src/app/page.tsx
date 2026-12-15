@@ -301,9 +301,14 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  async function openDetail(id: string) {
+  async function openDetail(id: string, scrollToDrawer = false) {
     try {
       setSelected(await api.getStudentDetail(id));
+      if (scrollToDrawer) {
+        setTimeout(() => {
+          document.getElementById("student-history")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 100);
+      }
     } catch (err) {
       notify(getErrorMessage(err));
     }
@@ -774,7 +779,7 @@ export default function HomePage() {
 
             {/* Clean Inspector Drawer */}
             {selected && (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+              <div id="student-history" className="scroll-mt-20 rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
                   <div>
                     <h2 className="text-sm font-bold text-white">{selected.student.student_name} — History</h2>
@@ -1212,7 +1217,7 @@ export default function HomePage() {
           {!busy && demoStudentId && (
             <div className="mt-3 flex gap-2 border-t border-slate-800 pt-3">
               <button
-                onClick={() => openDetail(demoStudentId)}
+                onClick={() => openDetail(demoStudentId, true)}
                 className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
               >
                 Inspect History
