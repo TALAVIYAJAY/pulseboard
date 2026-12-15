@@ -178,7 +178,7 @@ export default function StudentAppPage() {
               <dl className="mt-2 space-y-1.5 text-xs">
                 {Object.entries(state.answers ?? {}).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-3 border-b border-slate-800/60 pb-1 last:border-0 last:pb-0">
-                    <dt className="font-mono text-[11px] text-slate-400">{k}</dt>
+                    <dt className="text-[11px] capitalize text-slate-400">{k.replaceAll("_", " ")}</dt>
                     <dd className="text-right font-medium text-slate-100">{String(v)}</dd>
                   </div>
                 ))}
@@ -212,12 +212,6 @@ export default function StudentAppPage() {
             <h2 className="text-lg font-semibold leading-snug text-white">
               {state.next_question.prompt}
             </h2>
-            {state.next_question.condition && (
-              <p className="mt-1.5 inline-block rounded bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300">
-                Rule: {state.next_question.condition.question_key} == &quot;
-                {state.next_question.condition.equals}&quot;
-              </p>
-            )}
 
             <div className="mt-5 space-y-2.5">
               {(state.next_question.options ?? []).map((option) => (
