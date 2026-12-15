@@ -157,10 +157,10 @@ export default function StudentAppPage() {
                 Saved Adaptive Answers
               </p>
               <dl className="mt-3 space-y-2 text-xs">
-                {Object.entries(state.answers).map(([k, v]) => (
+                {Object.entries(state.answers ?? {}).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-3 border-b border-slate-800/60 pb-1.5">
                     <dt className="font-mono text-slate-400">{k}</dt>
-                    <dd className="text-right font-medium text-slate-100">{v}</dd>
+                    <dd className="text-right font-medium text-slate-100">{String(v)}</dd>
                   </div>
                 ))}
               </dl>
